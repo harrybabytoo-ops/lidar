@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+.pycache/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+env/
+
+# Local TLS certs & secrets
+.certs/
+*.pem
+*.key
+.env
+.env.*
+
+# Editor & local agent settings
+.vscode/
+.idea/
+.claude/
+.DS_Store
+
+# Logs & temporary captures
+*.log
+*.tmp

@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LiDAR Studio</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+
+    <script type="importmap">
+    {
+      "imports": {
+        "three":          "https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js",
+        "three/addons/":  "https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/",
+        "fflate":         "https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js"
+      }
+    }
+    </script>
+    <!-- occt-import-js: OpenCASCADE WASM for STP/STEP -->
+    <script src="https://unpkg.com/occt-import-js@0.0.22/dist/occt-import-js.js"></script>
+
+    <script>
+      window.APP_CONFIG = {
+        acceptedExtensions: "{{ accepted_extensions }}",
+        defaultPreviewPoints: {{ default_preview_points }}
+      };
+    </script>
+    <script type="module" src="{{ url_for('static', filename='app.js') }}"></script>
+  </head>
+  <body>
+    <div class="app">
+
+      <!-- ── Topbar ── -->
+      <header class="topbar">
+        <div class="topbar-brand">
+          <span class="brand-icon">◈</span>
+          <span class="brand-name">LiDAR Studio</span>
+          <nav class="topbar-nav">
+            <a class="nav-pill active" href="/">点云 &amp; 雷达</a>
+            <a class="nav-pill" href="/mobile">手机扫描端</a>
+            <a class="nav-pill" href="/laser">激光上位机</a>
+          </nav>
+        </div>
+        <div class="topbar-info" id="topbar-info">未加载文件</div>
+        <div class="topbar-actions">
+          <button class="btn-toolbar" id="btn-screenshot" disabled title="截取当前视图">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+            截图
+          </button>
+          <button class="btn-toolbar" id="btn-reset-camera" title="重置视角">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+            </svg>
+            重置视角
+          </button>
+        </div>
+      </header>
+
+      <!-- ── Workspace ── -->
+      <div class="workspace">
+
+        <!-- Left Sidebar -->
+        <aside class="sidebar sidebar-left">
+
+          <!-- Point cloud panel -->
+          <div class="panel" data-collapsible>
+            <div class="panel-title collapsible-trigger">
+              点云文件
+              <svg class="collapse-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="panel-body">
+              <label class="dropzone" id="dropzone" for="file-input">
+                <input id="file-input" name="file" type="file" accept="{{ accepted_extensions }}">
+                <svg class="dropzone-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="12" y1="18" x2="12" y2="12"/>
+                  <line x1="9" y1="15" x2="15" y2="15"/>
+                </svg>
+                <span class="dropzone-title">拖拽或点击选择文件</span>
+                <span class="dropzone-formats">
+                  {% for ext in supported_extensions %}<code>{{ ext }}</code>{% endfor %}
+                </span>
+              </label>
+              <div id="file-selected-name" class="file-name-display" style="display:none"></div>
+              <button class="btn-primary" id="submit-button" disabled>生成预览</button>
+              <button class="btn-secondary" id="btn-play-samples" style="margin-top:6px;display:none">循环播放默认示例</button>
+            </div>
+          </div>
+
+          <!-- Live LiDAR stream panel -->
+          <div class="panel" data-collapsible>
+            <div class="panel-title collapsible-trigger">
+              实时雷达接入
+              <svg class="collapse-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="panel-body">
+              <div class="live-status-bar">
+                <span class="live-dot" id="live-dot"></span>
+                <span id="live-state-text">未连接</span>
+                <span class="live-fps" id="live-fps">0.0 FPS</span>
+              </div>
+              <div class="ctrl-group">
+                <div class="ctrl-label">雷达厂商</div>
+                <select id="live-vendor-select" class="select-ctrl"></select>
+              </div>
+              <div class="ctrl-group">
+                <div class="ctrl-label">设备型号</div>
+                <select id="live-model-select" class="select-ctrl"></select>
+              </div>
+              <div class="ctrl-group" id="live-robosense-options" style="display:none">
+                <div class="ctrl-label">速腾接入模式</div>
+                <select id="live-rs-mode" class="select-ctrl">
+                  <option value="udp" selected>真机 UDP 直连 (EMX 6699/7788/7766)</option>
+                  <option value="sim">本地 192 线仿真</option>
+                </select>
+                <div class="iphone-endpoint-box" id="rs-udp-box">
+                  <div class="rs-port-grid">
+                    <div>
+                      <div class="iphone-endpoint-label">MSOP 端口</div>
+                      <input type="number" id="live-rs-msop" class="mini-input" value="6699" min="1" max="65535">
+                    </div>
+                    <div>
+                      <div class="iphone-endpoint-label">DIFOP 端口</div>
+                      <input type="number" id="live-rs-difop" class="mini-input" value="7788" min="1" max="65535">
+                    </div>
+                  </div>
+                  <div class="rs-net-status" id="rs-net-status">检测本地以太网网口中…</div>
+                </div>
+              </div>
+              <div class="ctrl-group" id="live-iphone-options" style="display:none">
+                <div class="ctrl-label">iPhone 接入模式</div>
+                <select id="live-iphone-mode" class="select-ctrl">
+                  <option value="live">真机 Wi-Fi 推流 (ARKit)</option>
+                  <option value="sim">本地室内仿真 (RGB-D)</option>
+                </select>
+                <div class="iphone-endpoint-box" id="iphone-endpoint-box">
+                  <div class="iphone-endpoint-label">手机端扫描页 (浏览器打开)</div>
+                  <div class="iphone-endpoint-row" style="margin-bottom:6px">
+                    <code id="iphone-mobile-url">加载中…</code>
+                    <a class="btn-copy" href="/mobile" target="_blank" style="text-decoration:none">打开</a>
+                  </div>
+                  <div class="iphone-endpoint-label">ARKit 原生推流地址 (POST)</div>
+                  <div class="iphone-endpoint-row">
+                    <code id="iphone-push-url">加载中…</code>
+                    <button class="btn-copy" id="btn-copy-iphone-url" type="button" title="复制推流地址">复制</button>
+                  </div>
+                </div>
+              </div>
+              <div class="ctrl-group">
+                <div class="ctrl-label">采集帧率 <span class="ctrl-value" id="live-fps-val">10 Hz</span></div>
+                <input class="range-ctrl" type="range" id="live-fps-range" min="5" max="20" step="1" value="10">
+              </div>
+              <div class="ctrl-group live-btn-row">
+                <button class="btn-primary" id="btn-live-connect">连接并拉流</button>
+                <button class="btn-secondary" id="btn-live-disconnect" disabled>断开</button>
+              </div>
+              <div class="ctrl-group live-btn-row">
+                <button class="btn-cam" id="btn-live-toggle-stream" disabled>暂停拉流</button>
+                <button class="btn-cam" id="btn-live-export-ply" disabled title="导出当前实时帧为 PLY">保存 PLY</button>
+              </div>
+              <div class="live-caps" id="live-caps"></div>
+            </div>
+          </div>
+
+          <!-- Render controls panel -->
+          <div class="panel" data-collapsible>
+            <div class="panel-title collapsible-trigger">
+              渲染控制
+              <svg class="collapse-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="panel-body">
+              <div class="ctrl-group">
+                <div class="ctrl-label">着色模式</div>
+                <div class="btn-group" id="color-mode-group">
+                  <button class="btn-mode active" data-mode="height">高度</button>
+                  <button class="btn-mode" data-mode="rgb" id="btn-mode-rgb" disabled>RGB</button>
+                  <button class="btn-mode" data-mode="intensity" id="btn-mode-intensity" disabled>强度</button>
+                  <button class="btn-mode" data-mode="ring" id="btn-mode-ring" disabled>线束</button>
+                  <button class="btn-mode" data-mode="flat">纯色</button>
+                </div>
+              </div>
+              <div class="ctrl-group" id="colorscale-group">
+                <div class="ctrl-label">配色方案</div>
+                <select id="colorscale-select" class="select-ctrl">
+                  <option value="Turbo">Turbo</option>
+                  <option value="Viridis">Viridis</option>
+                  <option value="Jet">Jet</option>
+                  <option value="Plasma">Plasma</option>
+                  <option value="Hot">Hot</option>
+                </select>
+              </div>
+              <div class="ctrl-group">
+                <div class="ctrl-label">点大小 <span class="ctrl-value" id="point-size-val">2</span></div>
+                <input class="range-ctrl" type="range" id="point-size" min="1" max="12" step="0.5" value="2">
+              </div>
+              <div class="ctrl-group">
+                <div class="ctrl-label">预览点数 <span class="ctrl-value" id="max-points-val">{{ default_preview_points }}</span></div>
+                <input class="range-ctrl" type="range" id="max-points" min="10000" max="120000" step="10000" value="{{ default_preview_points }}">
+              </div>
+              <div class="ctrl-group">
+                <label class="toggle-row">
+                  <span>坐标轴网格</span>
+                  <input type="checkbox" id="toggle-grid" checked>
+                  <span class="toggle-switch"></span>
+                </label>
+                <label class="toggle-row">
+                  <span>自动旋转</span>
+                  <input type="checkbox" id="toggle-rotate">
+                  <span class="toggle-switch"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3D Model panel -->
+          <div class="panel" data-collapsible>
+            <div class="panel-title collapsible-trigger">
+              3D 传感器模型
+              <svg class="collapse-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="panel-body">
+              <div class="ctrl-group">
+                <div class="ctrl-label">内置传感器</div>
+                <select id="builtin-model-select" class="select-ctrl">
+                  <option value="">-- 不显示 --</option>
+                  <optgroup label="禾赛 Hesai">
+                    <option value="hesai-pandar40">Pandar40P</option>
+                    <option value="hesai-pandar64">Pandar64</option>
+                    <option value="hesai-xt32">XT32</option>
+                    <option value="hesai-at128">AT128</option>
+                    <option value="hesai-ot128">OT128</option>
+                    <option value="hesai-falcon">Falcon</option>
+                  </optgroup>
+                  <optgroup label="速腾 Robosense">
+                    <option value="rs-emx">RS-LiDAR-EMX (192线)</option>
+                    <option value="rs-16">RS-LiDAR-16</option>
+                    <option value="rs-32">RS-LiDAR-32</option>
+                    <option value="rs-helios">RS-Helios</option>
+                    <option value="rs-m1">RS-M1</option>
+                  </optgroup>
+                  <optgroup label="华为 Huawei">
+                    <option value="huawei-mdc">Huawei MDC LiDAR</option>
+                  </optgroup>
+                  <optgroup label="Apple">
+                    <option value="apple-iphone-pro">iPhone 18 Pro / Pro LiDAR</option>
+                  </optgroup>
+                </select>
+              </div>
+
+              <div class="ctrl-group">
+                <div class="ctrl-label">上传自定义模型</div>
+                <label class="dropzone dropzone-sm" id="model-dropzone" for="model-file-input">
+                  <input id="model-file-input" type="file" accept=".glb,.gltf,.obj,.stl,.ply,.fbx,.dae,.stp,.step">
+                  <span class="dropzone-title" style="font-size:11px">点击或拖拽模型文件</span>
+                  <span class="dropzone-formats">
+                    <code>.glb</code><code>.gltf</code><code>.obj</code>
+                    <code>.stl</code><code>.ply</code><code>.fbx</code>
+                    <code>.stp</code><code>.step</code>
+                  </span>
+                </label>
+                <div id="model-file-name" class="file-name-display" style="display:none"></div>
+              </div>
+
+              <div class="ctrl-group">
+                <label class="toggle-row">
+                  <span>显示模型</span>
+                  <input type="checkbox" id="toggle-model" checked>
+                  <span class="toggle-switch"></span>
+                </label>
+              </div>
+
+              <div class="ctrl-group">
+                <div class="ctrl-label">透明度 <span class="ctrl-value" id="model-opacity-val">100%</span></div>
+                <input class="range-ctrl" type="range" id="model-opacity" min="0" max="100" step="5" value="100">
+              </div>
+
+              <div class="ctrl-group">
+                <div class="ctrl-label">缩放 <span class="ctrl-value" id="model-scale-val">1.0×</span></div>
+                <input class="range-ctrl" type="range" id="model-scale" min="-3" max="3" step="0.05" value="0">
+              </div>
+
+              <div class="ctrl-group">
+                <button class="btn-secondary" id="btn-clear-model">清除模型</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Camera panel -->
+          <div class="panel" data-collapsible>
+            <div class="panel-title collapsible-trigger">
+              视角预设
+              <svg class="collapse-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="panel-body">
+              <div class="camera-grid">
+                <button class="btn-cam" data-view="iso" title="斜后上方等轴测视角">等轴测</button>
+                <button class="btn-cam" data-view="top" title="从 +Z 正上方俯视 (+X朝上)">顶视图</button>
+                <button class="btn-cam" data-view="front" title="沿雷达正前方 +X 观察">正视图</button>
+                <button class="btn-cam" data-view="back" title="从前方回望雷达 (-X)">后视图</button>
+                <button class="btn-cam" data-view="left" title="从 +Y 左侧观察">左侧视</button>
+                <button class="btn-cam" data-view="right" title="从 -Y 右侧观察">右侧视</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Measurement panel -->
+          <div class="panel" data-collapsible>
+            <div class="panel-title collapsible-trigger">
+              测量工具
+              <svg class="collapse-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="panel-body">
+              <div class="measure-toolbar">
+                <button class="btn-measure btn-measure-pick" id="btn-measure-pick" title="选中点并查看精确坐标与属性" style="grid-column: span 2;">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+                  </svg>
+                  选点查坐标
+                </button>
+                <button class="btn-measure" id="btn-measure-distance" title="两点间距离">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="3" cy="12" r="2" fill="currentColor"/><circle cx="21" cy="12" r="2" fill="currentColor"/></svg>
+                  距离
+                </button>
+                <button class="btn-measure" id="btn-measure-angle" title="三点角度">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 19 L12 5 L21 19"/><path d="M8 15 Q12 11 16 15" fill="none"/></svg>
+                  角度
+                </button>
+                <button class="btn-measure" id="btn-measure-bbox" title="显示包围盒尺寸">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="7" width="18" height="13" rx="1"/><path d="M3 7l4-4h10l4 4"/><line x1="7" y1="3" x2="7" y2="7"/><line x1="17" y1="3" x2="17" y2="7"/></svg>
+                  包围盒
+                </button>
+                <button class="btn-measure btn-measure-clear" id="btn-measure-clear" title="清除所有测量与选点">
+                  清除全部
+                </button>
+              </div>
+              <div id="measure-hint" class="measure-hint">选择工具后点击点云或模型</div>
+              <div id="pick-detail-card" class="pick-detail-card" style="display:none"></div>
+              <div id="measure-results" class="measure-results"></div>
+            </div>
+          </div>
+
+        </aside>
+
+        <!-- 3D Viewport -->
+        <main class="viewport">
+          <div id="viewport-canvas">
+            <div class="plot-placeholder" id="plot-placeholder">
+              <span class="placeholder-icon">◈</span>
+              <p>上传点云文件或选择传感器模型</p>
+            </div>
+          </div>
+          <!-- Default demo loop banner -->
+          <div class="demo-banner" id="demo-banner" style="display:none">
+            <span class="demo-badge">默认循环演示</span>
+            <span class="demo-title" id="demo-title">加载中…</span>
+            <span class="demo-index" id="demo-index">1/1</span>
+            <div class="demo-controls">
+              <button class="btn-demo" id="btn-demo-prev" title="上一个示例">◀</button>
+              <button class="btn-demo" id="btn-demo-pause" title="暂停/继续循环">⏸</button>
+              <button class="btn-demo" id="btn-demo-next" title="下一个示例">▶</button>
+            </div>
+          </div>
+          <!-- Loading overlay -->
+          <div class="model-loading" id="model-loading" style="display:none">
+            <div class="loading-spinner"></div>
+            <span id="model-loading-text">加载中…</span>
+          </div>
+        </main>
+
+        <!-- Right Sidebar -->
+        <aside class="sidebar sidebar-right">
+          <div class="panel" data-collapsible>
+            <div class="panel-title collapsible-trigger">
+              数据摘要
+              <svg class="collapse-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="panel-body">
+              <dl id="stats" class="stats-list">
+                <div class="stat-row"><dt>状态</dt><dd>等待加载</dd></div>
+              </dl>
+            </div>
+          </div>
+          <div class="panel" data-collapsible>
+            <div class="panel-title collapsible-trigger">
+              使用说明
+              <svg class="collapse-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="panel-body">
+              <ul class="tips-list">
+                <li>左键拖拽旋转，滚轮缩放，右键平移</li>
+                <li>内置传感器模型：立即显示对应型号外形</li>
+                <li>自定义模型支持 GLB / GLTF / OBJ / STL / PLY / FBX / <strong>STP / STEP</strong></li>
+                <li>STP 首次加载需初始化 OpenCASCADE WASM，约需 5–10 秒</li>
+                <li>PCAP 支持禾赛 Pandar/AT128、速腾 RS-16/32</li>
+                <li>RGB / 强度模式需对应文件含该通道</li>
+                <li>调小预览点数可加速渲染</li>
+              </ul>
+            </div>
+          </div>
+        </aside>
+
+      </div><!-- workspace -->
+
+      <!-- Status bar -->
+      <footer class="statusbar">
+        <span id="status-text">就绪</span>
+        <span class="sep">|</span>
+        <span id="status-file">无文件</span>
+        <span class="sep">|</span>
+        <span id="status-points">0 点</span>
+        <span class="sep">|</span>
+        <span id="status-model">无模型</span>
+      </footer>
+
+    </div><!-- app -->
+
+    <script>
+      // Collapsible panels
+      document.querySelectorAll('[data-collapsible]').forEach(panel => {
+        const trigger = panel.querySelector('.collapsible-trigger');
+        const body    = panel.querySelector('.panel-body');
+        trigger.addEventListener('click', () => {
+          const collapsed = panel.classList.toggle('collapsed');
+          body.style.display = collapsed ? 'none' : '';
+        });
+      });
+    </script>
+  </body>
+</html>

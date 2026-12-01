@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>iPhone Pro 移动扫描端 · LiDAR Studio</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0b0f16;
+      --card: #151b24;
+      --card2: #1c2432;
+      --border: rgba(255,255,255,0.09);
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --orange: #d29922;
+      --red: #f85149;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      padding: env(safe-area-inset-top, 12px) 14px calc(env(safe-area-inset-bottom, 16px) + 20px);
+      max-width: 540px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0 14px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
+    .brand span { color: var(--accent); }
+    .back-link {
+      font-size: 12px;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.warn { background: var(--orange); }
+    .metrics { margin-left: auto; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; font-size: 12px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .card-sub { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+    .badge {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(88,166,255,0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .badge.green { background: rgba(63,185,80,0.16); color: var(--green); }
+
+    label.field-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    select, input[type="range"] {
+      width: 100%;
+      background: var(--card2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+    input[type="range"] { padding: 0; border: none; background: transparent; accent-color: var(--accent); }
+
+    .btn {
+      width: 100%;
+      padding: 12px 14px;
+      border: none;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity .15s;
+    }
+    .btn:active { opacity: 0.8; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #0b0f16; }
+    .btn-green { background: var(--green); color: #0b0f16; }
+    .btn-danger { background: var(--red); color: #fff; }
+    .btn-ghost { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    .upload-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 20px 12px;
+      border: 1.5px dashed rgba(88,166,255,0.45);
+      border-radius: 12px;
+      background: rgba(88,166,255,0.05);
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+    .upload-box input { display: none; }
+    .upload-icon { font-size: 26px; }
+    .upload-title { font-weight: 600; font-size: 14px; }
+    .upload-hint { font-size: 11px; color: var(--muted); }
+
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4/3;
+      background: #05080d;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    video { width: 100%; height: 100%; object-fit: cover; display: none; }
+    .video-placeholder { color: var(--muted); font-size: 12px; text-align: center; padding: 16px; }
+    canvas#capture-canvas { display: none; }
+
+    .endpoint-box {
+      padding: 10px;
+      border-radius: 10px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 11px;
+      color: var(--accent);
+      word-break: break-all;
+      margin-bottom: 8px;
+    }
+    .log-box {
+      background: #080b10;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      max-height: 120px;
+      overflow-y: auto;
+    }
+    .log-line { margin-bottom: 3px; }
+    .log-line.ok { color: var(--green); }
+    .log-line.err { color: var(--red); }
+    .tip-note {
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(210,153,34,0.1);
+      border: 1px solid rgba(210,153,34,0.28);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span>◈</span> 手机 LiDAR 扫描端</div>
+    <a class="back-link" href="/">电脑 3D 视口</a>
+  </header>
+
+  <div class="status-pill">
+    <span class="dot" id="conn-dot"></span>
+    <span id="conn-text">正在检测服务端…</span>
+    <span class="metrics" id="conn-metrics">0 帧</span>
+  </div>
+
+  <!-- Device Model -->
+  <div class="card">
+    <div class="card-title">设备型号 <span class="badge green">Apple dToF</span></div>
+    <label class="field-label" for="device-model">选择当前手机型号</label>
+    <select id="device-model">
+      <option value="iPhone 18 Pro" selected>iPhone 18 Pro</option>
+      <option value="iPhone 18 Pro Max">iPhone 18 Pro Max</option>
+      <option value="iPhone 17 Pro">iPhone 17 Pro</option>
+      <option value="iPhone 17 Pro Max">iPhone 17 Pro Max</option>
+      <option value="iPhone 16 Pro">iPhone 16 Pro</option>
+      <option value="iPhone 15 Pro">iPhone 15 Pro</option>
+      <option value="iPad Pro">iPad Pro</option>
+    </select>
+  </div>
+
+  <!-- Mode 1: Direct Push LiDAR App Scan File -->
+  <div class="card">
+    <div class="card-title">方式一：真机 LiDAR 扫描直传电脑大屏 <span class="badge">推荐 · 真实硬件精度</span></div>
+    <p class="card-sub">
+      使用 iPhone 18 Pro 上的 LiDAR 扫描 App（如 SiteScape / Polycam / 3d Scanner App / Scaniverse）完成扫描并导出点云后，点击下方直接上传到电脑 3D 视口实时展示。
+    </p>
+    <label class="upload-box" for="scan-file-input">
+      <input id="scan-file-input" type="file" accept="{{ accepted_extensions }}">
+      <span class="upload-icon">📡</span>
+      <span class="upload-title" id="scan-file-label">点击选择 iPhone 导出的点云文件</span>
+      <span class="upload-hint">支持 .ply / .pcd / .las / .laz / .xyz / .pts / .csv</span>
+    </label>
+    <button class="btn btn-primary" id="btn-upload-scan" disabled>推送到电脑 3D 视口</button>
+  </div>
+
+  <!-- Mode 2: Mobile Camera Live Point Cloud Stream -->
+  <div class="card">
+    <div class="card-title">方式二：手机相机实时采集推流 <span class="badge">Web 实时推流</span></div>
+    <p class="card-sub">
+      直接调用手机后置镜头采样实时彩色点云推送到电脑端（HTTPS 下支持连续实时视频流；普通局域网 HTTP 下可点击「拍照生成点云」立即推送）。
+    </p>
+    <div class="video-wrap">
+      <video id="cam-video" playsinline autoplay muted></video>
+      <div class="video-placeholder" id="video-placeholder">点击下方「开启实时扫描」或「拍照推流」</div>
+    </div>
+    <div id="cam-feedback" class="tip-note" style="display:none;margin-top:0;margin-bottom:10px;"></div>
+    <canvas id="capture-canvas"></canvas>
+
+    <label class="field-label">采样密度：<strong id="density-val">96 × 72</strong>（约 6,912 点/帧）</label>
+    <input type="range" id="density-range" min="48" max="128" step="16" value="96">
+
+    <div class="btn-row" style="margin-bottom:8px;">
+      <button class="btn btn-green" id="btn-cam-start">开启实时扫描</button>
+      <button class="btn btn-danger" id="btn-cam-stop" disabled>停止扫描</button>
+    </div>
+    {% if https_mobile_url %}
+    <a class="btn btn-primary" id="btn-switch-https" href="{{ https_mobile_url }}" style="text-decoration:none;margin-bottom:8px;display:none;">
+      🔒 切换到 HTTPS 开启实时摄像头扫描
+    </a>
+    {% endif %}
+    <label class="btn btn-ghost" for="photo-capture-input" style="margin-bottom:0;">
+      📷 拍照生成 3D 点云推送（兼容 HTTP）
+      <input id="photo-capture-input" type="file" accept="image/*" capture="environment" style="display:none">
+    </label>
+    <div class="tip-note">
+      提示：iOS Safari 浏览器本身未向网页开放原生 dToF 硬件深度 API；如需在 iPhone 18 Pro 上以原生 60fps 硬件 LiDAR 实时推流，请使用下方方式三（Xcode 工程已附带完整源码）。
+    </div>
+  </div>
+
+  <!-- Mode 3: Native ARKit LiDAR App Endpoint -->
+  <div class="card">
+    <div class="card-title">方式三：iPhone 18 Pro 原生 ARKit 硬件实时扫描</div>
+    <p class="card-sub">
+      将项目 <code>ios/LiDARStreamer.swift</code> 与 <code>ios/ScannerApp.swift</code> 拖入 Xcode 编译到真机，填入下方地址即可实时推送硬件 dToF 深度图 + RGB 色彩。
+    </p>
+    <div class="endpoint-box" id="push-url-box">{{ push_url }}</div>
+    <div class="btn-row">
+      <button class="btn btn-ghost" id="btn-copy-url">复制推流地址</button>
+      <button class="btn btn-ghost" id="btn-test-frame">发送测试帧</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title" style="margin-bottom:8px;">传输日志</div>
+    <div class="log-box" id="log-box">
+      <div class="log-line">就绪，等待操作…</div>
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const connDot         = $("conn-dot");
+    const connText        = $("conn-text");
+    const connMetrics     = $("conn-metrics");
+    const deviceModelSel  = $("device-model");
+    const scanFileInput   = $("scan-file-input");
+    const scanFileLabel   = $("scan-file-label");
+    const btnUploadScan   = $("btn-upload-scan");
+    const camVideo        = $("cam-video");
+    const videoPlaceholder= $("video-placeholder");
+    const camFeedback     = $("cam-feedback");
+    const btnSwitchHttps  = $("btn-switch-https");
+    const captureCanvas   = $("capture-canvas");
+    const densityRange    = $("density-range");
+    const densityVal      = $("density-val");
+    const btnCamStart     = $("btn-cam-start");
+    const btnCamStop      = $("btn-cam-stop");
+    const photoInput      = $("photo-capture-input");
+    const btnCopyUrl      = $("btn-copy-url");
+    const btnTestFrame    = $("btn-test-frame");
+    const logBox          = $("log-box");
+
+    let mediaStream = null;
+    let streamTimer = null;
+    let pushingFrame = false;
+    let sentFrames = 0;
+
+    function addLog(msg, cls = "") {
+      const div = document.createElement("div");
+      div.className = "log-line " + cls;
+      const t = new Date().toTimeString().slice(0, 8);
+      div.textContent = `[${t}] ${msg}`;
+      logBox.appendChild(div);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    async function pollServerStatus() {
+      try {
+        const r = await fetch("/api/lidar/status");
+        if (!r.ok) throw new Error();
+        const st = await r.json();
+        connDot.className = "dot " + (st.connected ? "ok" : "warn");
+        connText.textContent = st.connected
+          ? `已连电脑 · ${st.device?.model || "iPhone"}`
+          : "服务端在线 · 等待手机推送";
+        connMetrics.textContent = `${st.total_frames || sentFrames} 帧 · ${Number(st.fps || 0).toFixed(1)} FPS`;
+      } catch (e) {
+        connDot.className = "dot";
+        connText.textContent = "无法连接服务端";
+      }
+    }
+    pollServerStatus();
+    setInterval(pollServerStatus, 2500);
+
+    // ── Mode 1: Upload LiDAR App exported scan ────────────────────────────────
+    scanFileInput.addEventListener("change", () => {
+      const f = scanFileInput.files[0];
+      if (!f) return;
+      scanFileLabel.textContent = `已选：${f.name} (${(f.size / 1024 / 1024).toFixed(2)} MB)`;
+      btnUploadScan.disabled = false;
+    });
+
+    btnUploadScan.addEventListener("click", async () => {
+      const f = scanFileInput.files[0];
+      if (!f) return;
+      btnUploadScan.disabled = true;
+      btnUploadScan.textContent = "正在解析并推送…";
+      const fd = new FormData();
+      fd.append("file", f);
+      fd.append("device_model", deviceModelSel.value);
+      try {
+        const r = await fetch("/api/lidar/iphone/upload-scan", { method: "POST", body: fd });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || "推送失败");
+        sentFrames++;
+        addLog(`已推送 ${d.filename}（${d.point_count.toLocaleString()} 点）到电脑 3D 视口`, "ok");
+        pollServerStatus();
+      } catch (err) {
+        addLog("上传推送失败：" + err.message, "err");
+      } finally {
+        btnUploadScan.disabled = false;
+        btnUploadScan.textContent = "推送到电脑 3D 视口";
+      }
+    });
+
+    // ── Mode 2: Live camera / photo RGB-D pseudo-depth stream ─────────────────
+    function getSampleGrid() {
+      const w = Number(densityRange.value) || 96;
+      const h = Math.round(w * 0.75);
+      return { w, h };
+    }
+    densityRange.addEventListener("input", () => {
+      const { w, h } = getSampleGrid();
+      densityVal.textContent = `${w} × ${h}`;
+    });
+
+    async function pushImageSourceAsPointCloud(imgSource, srcW, srcH) {
+      if (pushingFrame) return;
+      pushingFrame = true;
+      try {
+        const { w, h } = getSampleGrid();
+        captureCanvas.width = w;
+        captureCanvas.height = h;
+        const ctx = captureCanvas.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(imgSource, 0, 0, srcW, srcH, 0, 0, w, h);
+        const pixels = ctx.getImageData(0, 0, w, h).data;
+
+        // Pack compact float32 XYZRGB binary stream (24 bytes/point)
+        const count = w * h;
+        const buf = new Float32Array(count * 6);
+        const fx = w * 0.85, fy = h * 0.85, cx = w / 2, cy = h / 2;
+        let ptr = 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const r = pixels[idx] / 255;
+            const g = pixels[idx + 1] / 255;
+            const b = pixels[idx + 2] / 255;
+            const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            // Lightweight visual depth proxy (0.8m ~ 3.2m) for web camera preview
+            const dist = 0.8 + (1.0 - luma) * 2.2;
+            const px = dist;
+            const py = -((x - cx) / fx) * dist;
+            const pz = -((y - cy) / fy) * dist;
+            buf[ptr++] = px; buf[ptr++] = py; buf[ptr++] = pz;
+            buf[ptr++] = r;  buf[ptr++] = g;  buf[ptr++] = b;
+          }
+        }
+        const model = encodeURIComponent(deviceModelSel.value);
+        const resp = await fetch(`/api/lidar/iphone/push?format=xyzrgb&model=${model}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: buf.buffer,
+        });
+        const d = await resp.json();
+        if (!resp.ok || !d.ok) throw new Error(d.error || "推流失败");
+        sentFrames++;
+        connMetrics.textContent = `${sentFrames} 帧 · ${d.point_count} 点`;
+      } catch (err) {
+        addLog("推流失败：" + err.message, "err");
+      } finally {
+        pushingFrame = false;
+      }
+    }
+
+    function showCamFeedback(msg, isError = false) {
+      if (!camFeedback) return;
+      camFeedback.textContent = msg;
+      camFeedback.style.display = "block";
+      camFeedback.style.color = isError ? "#ff9b95" : "#8be9a8";
+      camFeedback.style.borderColor = isError ? "rgba(248,81,73,0.45)" : "rgba(63,185,80,0.45)";
+      camFeedback.style.background = isError ? "rgba(248,81,73,0.12)" : "rgba(63,185,80,0.12)";
+    }
+
+    if (!window.isSecureContext && btnSwitchHttps) {
+      btnSwitchHttps.style.display = "inline-flex";
+      videoPlaceholder.textContent = "当前为 HTTP 链接，iOS 浏览器要求 HTTPS 才允许实时摄像头；请点击下方蓝色按钮切换 HTTPS，或直接点「拍照生成 3D 点云」";
+    }
+
+    btnCamStart.addEventListener("click", async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        const msg = window.isSecureContext
+          ? "当前浏览器不支持摄像头 API，请使用 Safari 打开。"
+          : "iOS Safari 禁止在 HTTP 页面打开实时摄像头。请点击下方「切换到 HTTPS 开启实时摄像头扫描」（首次访问点“显示详细信息 → 访问此网站”），或直接使用「拍照生成 3D 点云」。";
+        showCamFeedback(msg, true);
+        if (btnSwitchHttps) btnSwitchHttps.style.display = "inline-flex";
+        addLog(msg, "err");
+        return;
+      }
+      showCamFeedback("正在请求手机摄像头权限…", false);
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+        camVideo.srcObject = mediaStream;
+        await camVideo.play().catch(() => {});
+        camVideo.style.display = "block";
+        videoPlaceholder.style.display = "none";
+        btnCamStart.disabled = true;
+        btnCamStop.disabled = false;
+        showCamFeedback("实时扫描已开启，正在向电脑 3D 视口推送彩色点云…", false);
+        addLog("手机相机已启动，开始向电脑推送实时彩色点云…", "ok");
+
+        streamTimer = setInterval(() => {
+          if (camVideo.readyState >= 2) {
+            pushImageSourceAsPointCloud(camVideo, camVideo.videoWidth, camVideo.videoHeight);
+          }
+        }, 250);
+      } catch (err) {
+        showCamFeedback("无法打开摄像头：" + err.message, true);
+        addLog("无法打开摄像头：" + err.message, "err");
+      }
+    });
+
+    function stopCameraStream() {
+      if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      camVideo.srcObject = null;
+      camVideo.style.display = "none";
+      videoPlaceholder.style.display = "";
+      btnCamStart.disabled = false;
+      btnCamStop.disabled = true;
+      addLog("已停止实时相机扫描");
+    }
+    btnCamStop.addEventListener("click", stopCameraStream);
+
+    photoInput.addEventListener("change", () => {
+      const f = photoInput.files[0];
+      if (!f) return;
+      const img = new Image();
+      const url = URL.createObjectURL(f);
+      img.onload = async () => {
+        await pushImageSourceAsPointCloud(img, img.naturalWidth, img.naturalHeight);
+        URL.revokeObjectURL(url);
+        addLog("拍照点云帧已推送到电脑 3D 视口", "ok");
+        pollServerStatus();
+      };
+      img.src = url;
+      photoInput.value = "";
+    });
+
+    // ── Mode 3 helpers ────────────────────────────────────────────────────────
+    btnCopyUrl.addEventListener("click", async () => {
+      const url = $("push-url-box").textContent.trim();
+      try {
+        await navigator.clipboard.writeText(url);
+        addLog("已复制推流地址：" + url, "ok");
+      } catch (e) {
+        addLog("请长按上方地址手动复制", "err");
+      }
+    });
+
+    btnTestFrame.addEventListener("click", async () => {
+      const pts = [], cols = [];
+      for (let i = 0; i < 600; i++) {
+        const a = (i / 600) * Math.PI * 2;
+        const r = 1.2 + 0.3 * Math.sin(a * 5);
+        pts.push([2.0 + 0.4 * Math.cos(a * 3), r * Math.cos(a), r * Math.sin(a)]);
+        cols.push([0.2 + 0.7 * (i / 600), 0.75, 1.0 - 0.5 * (i / 600)]);
+      }
+      try {
+        const r = await fetch("/api/lidar/iphone/push", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device_model: deviceModelSel.value, points: pts, colors: cols }),
+        });
+        const d = await r.json();
+        if (!r.ok || !d.ok) throw new Error(d.error || "失败");
+        sentFrames++;
+        addLog(`测试帧 #${d.frame_id} 发送成功（${d.point_count} 点）`, "ok");
+        pollServerStatus();
+      } catch (err) {
+        addLog("测试帧发送失败：" + err.message, "err");
+      }
+    });
+  </script>
+</body>
+</html>
